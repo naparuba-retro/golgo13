@@ -36,4 +36,6 @@ if [ ! -f "$WORK/.appimage-version" ] || [ "$(cat "$WORK/.appimage-version")" !=
 fi
 chmod +x "$WORK/build-linux/golgo13" 2>/dev/null
 cd "$WORK" || exit 1
+# RecompLauncher's setup step (recomplauncher.json, "prepare"): build the game without a window
+[ "$1" = --prepare ] && exec "$GOLGO13_PYTHON" tools/prepare.py "$@"
 exec "$WORK/build-linux/golgo13" "$@"
