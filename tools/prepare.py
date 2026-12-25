@@ -130,6 +130,9 @@ def main():
             st['unfinished'] = [EXE] if n == 4 else st['unfinished']; st.pop('built', None); save(st)
             if os.path.exists(done_file()): os.remove(done_file())
     if setup(gids, on_step):
+        if reached[0] == 4 and todo:                                                                # their new code doesn't compile: it must not stop the other games' next build
+            for g in todo: generated.pop(g, None); st['unfinished'] += GAMES[g]
+            save(st)
         if not reached[0]: print("Couldn't get the Python packages the build uses (Pillow and NumPy). Check the internet connection, then press Set Up again.")
         else: print('The build stopped at this step: %s.\nPress Set Up again. If it stops there again, send the full log to https://github.com/naparuba-retro/golgo13/issues' % STEPS[reached[0]][1])
         sys.stdout.flush(); return 1

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """tools/prepare.py (RecompLauncher's setup step) without ROMs or a compiler: a stand-in tools/setup.py "builds" in a temporary project
-whose path contains spaces. Checks: a first build, a second game, "Already built", a new release, a cancelled run, a refused ROM set, a failed build.
+whose path contains spaces. Checks: a first build, a second game, "Already built", a new release, a cancelled run, a refused ROM set, a failed build,
+a game that does not compile next to one that does.
 Run:  python tests/prepare_test.py"""
 import os, sys, io, json, shutil, tempfile, contextlib, importlib.util
 REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
@@ -54,6 +55,8 @@ try:
     code, out, ran = prepare('g13jnr'); check('... half made code is not reused', code == 0 and 'made generated_g13jnr' in out)
     write('runtime/main.c', '3'); code, out, ran = prepare('golgo13', stop='4'); check('stopped while compiling: not finished', code == 1 and not has(READY))
     code, out, ran = prepare('golgo13'); check('... and the next run finishes', code == 0 and has(READY) and 'made' not in out)
+    write('tools/recomp_mips/gen_all.py', '3'); prepare('golgo13'); code, out, ran = prepare('g13jnr', stop='4'); check('a game that does not compile', code == 1 and has('generated_g13jnr') and not has(READY))
+    code, out, ran = prepare('golgo13'); check('... does not stop the others: built again without it', code == 0 and has(READY) and 'made' not in out and not has('generated_g13jnr') and 'g13jnr' not in open(os.path.join(root, P.EXE)).read())
     shutil.rmtree(os.path.join(root, 'generated')); s = json.load(open(os.path.join(root, P.STATE))); s['generated'].pop('golgo13'); s['built']['games'].pop('golgo13'); json.dump(s, open(os.path.join(root, P.STATE), 'w'))
     code, out, ran = prepare('golgo13', wrong='missing ROM file in zip: glg1vera.2l'); check('refused ROM set', code == 1 and not ran and 'wrong-input golgo13 This ROM set does not work: missing ROM file in zip: glg1vera.2l.' in out)
     check('unknown game', prepare('other')[0] == 1)
