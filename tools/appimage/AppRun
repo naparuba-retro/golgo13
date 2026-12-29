@@ -1,10 +1,11 @@
 #!/bin/sh
 # AppImage entry point: the program, plus every tool needed to build the games from the user's ROMs (private Python, CMake, Ninja, zig cc, SDL3).
 # Nothing is installed on the system. The writable project lives NEXT TO the AppImage, in ./golgo13/ (roms/, generated code, the built program, settings).
+# Started by RecompLauncher (RECOMPLAUNCHER_DATA set), the project lives in this unpacked folder and the per-user data in $RECOMPLAUNCHER_DATA.
 HERE="$(dirname "$(readlink -f "$0")")"
 SRC="$HERE/opt/golgo13"
 OUTER="$(dirname "${APPIMAGE:-$HERE}")"
-WORK="${GOLGO13_HOME:-$OUTER/golgo13}"
+if [ -n "$RECOMPLAUNCHER_DATA" ]; then WORK="${GOLGO13_HOME:-$HERE}"; else WORK="${GOLGO13_HOME:-$OUTER/golgo13}"; fi
 VER="$(cat "$SRC/VERSION" 2>/dev/null)"
 
 export PATH="$HERE/usr/bin:$HERE/usr/python/bin:$PATH"
@@ -14,11 +15,19 @@ export GOLGO13_SDL3_PREFIX="$HERE/usr/sdl3"
 export CC="$HERE/usr/bin/zigcc"
 export PYTHONNOUSERSITE=1
 export ZIG_GLOBAL_CACHE_DIR="$WORK/.cache/zig" ZIG_LOCAL_CACHE_DIR="$WORK/.cache/zig-local"
+# most of the private Python's standard library ships without .pyc: don't let it write __pycache__ into the release's usr/
+[ -n "$RECOMPLAUNCHER_DATA" ] && export PYTHONDONTWRITEBYTECODE=1
+
+# RecompLauncher: the per-user data goes in $RECOMPLAUNCHER_DATA (a GOLGO13_DATA set by the player still wins).
+# Data from earlier starts without the launcher stays where it was; nothing is copied or moved.
+if [ -n "$RECOMPLAUNCHER_DATA" ] && [ -z "$GOLGO13_DATA" ]; then export GOLGO13_DATA="$RECOMPLAUNCHER_DATA"; fi
 
 mkdir -p "$WORK"
 # first run, or a new AppImage version: copy the project files (never touches roms/, generated code, settings, saves)
 if [ ! -f "$WORK/.appimage-version" ] || [ "$(cat "$WORK/.appimage-version")" != "$VER" ]; then
-  ( cd "$SRC" && find . -mindepth 1 -maxdepth 1 ! -name build-linux | while read -r f; do cp -a "$f" "$WORK/" 2>/dev/null; done )
+  ( cd "$SRC" && find . -mindepth 1 -maxdepth 1 ! -name build-linux | while read -r f; do
+      [ -n "$RECOMPLAUNCHER_DATA" ] && [ "$WORK" = "$HERE" ] && [ "$f" = ./recomplauncher.json ] && continue      # the release already ships it here
+      cp -a "$f" "$WORK/" 2>/dev/null; done )
   mkdir -p "$WORK/build-linux" "$WORK/roms"
   # keep an already built game program (it holds the generated code); otherwise start with the menu-only one
   if [ ! -d "$WORK/generated" ] && [ ! -d "$WORK/generated_g13knd" ] && [ ! -d "$WORK/generated_g13jnr" ]; then cp -f "$SRC/build-linux/golgo13" "$WORK/build-linux/golgo13"; fi
@@ -27,4 +36,6 @@ if [ ! -f "$WORK/.appimage-version" ] || [ "$(cat "$WORK/.appimage-version")" !=
 fi
 chmod +x "$WORK/build-linux/golgo13" 2>/dev/null
 cd "$WORK" || exit 1
+# RecompLauncher's setup step (recomplauncher.json, "prepare"): build the game without a window
+[ "$1" = --prepare ] && exec "$GOLGO13_PYTHON" tools/prepare.py "$@"
 exec "$WORK/build-linux/golgo13" "$@"

@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Incremental build of build/golgo13.exe with MSVC (compiles only stale files per group, then links)."""
 import os, sys, subprocess, glob
-ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
+os.chdir(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..'))
+ROOT = ''                                         # every path below is relative: cl and link never see the project folder's own path, which may contain spaces
 def find_vcvars():                                # VCVARS env var, else the first Visual Studio / Build Tools install found
     if os.environ.get('VCVARS'): return os.environ['VCVARS']
     for pf in (os.environ.get('ProgramFiles(x86)', r'C:\Program Files (x86)'), os.environ.get('ProgramFiles', r'C:\Program Files')):
@@ -20,6 +21,7 @@ def find_vcvars():                                # VCVARS env var, else the fir
         except OSError: pass
     sys.exit('Visual Studio / Build Tools (MSVC) not found: set the VCVARS environment variable to vcvars64.bat')
 VCVARS = find_vcvars()
+if '--check' in sys.argv: sys.exit(0)             # only tells whether the compiler is there (tools/prepare.py)
 SDL = os.path.join(ROOT, 'third_party', 'SDL3')
 INC = ['third_party/SDL3/include', 'runtime/include', 'runtime/core', 'runtime/gte', 'runtime/h8', 'runtime/gpu', 'runtime/platform', 'runtime/audio', 'runtime/video', 'runtime/ui', 'generated', 'generated_h8'] + [d for d in ('generated_g13knd', 'generated_h8_g13knd', 'generated_g13jnr') if os.path.isdir(os.path.join(ROOT, d))]
 GROUPS = {   # name -> (sources, header dirs that invalidate it)
@@ -40,12 +42,11 @@ def newest_header(dirs):
     for d in dirs:
         for h in glob.glob(os.path.join(ROOT, d, '*.h')): t = max(t, os.path.getmtime(h))
     return t
-def run(cmd):
+def run(cmd):                                    # (vcvars64.bat stops on a TEMP with brackets in it, such as "C:\Games (x86)\...")
     bat = os.path.join(ROOT, 'build', '_cl.bat')
     os.makedirs(os.path.dirname(bat), exist_ok=True)
-    # chcp 65001 + utf-8, everything quoted: the project folder may hold spaces ("Golgo 13 - native arcade port") or accents (user names)
-    with open(bat, 'w', encoding='utf-8') as f: f.write(f'@echo off\nchcp 65001 >nul\ncall "{VCVARS}" >nul 2>&1\ncd /d "{ROOT}"\n{cmd}\n')
-    return subprocess.run(['cmd', '/c', bat], capture_output=True, text=True, encoding='utf-8', errors='replace')
+    with open(bat, 'w') as f: f.write(f'@echo off\r\nset "PROJECT=%CD%"\r\nset "KEEP=%TEMP%"\r\nset "TEMP=."\r\ncall "{VCVARS}" >nul 2>&1\r\nset "TEMP=%KEEP%"\r\ncd /d "%PROJECT%"\r\n{cmd}\r\n')
+    return subprocess.run(['cmd', '/c', bat], capture_output=True, text=True, errors='replace')
 objs = []; failed = False
 for name, (srcs, hdirs) in GROUPS.items():
     od = os.path.join(ROOT, 'build', 'obj', name); os.makedirs(od, exist_ok=True)

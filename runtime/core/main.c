@@ -323,6 +323,14 @@ const char *golgo13_version(void) { return GOLGO13_VERSION; }
 extern int rt_code_is_stub;
 int main(int argc, char **argv)
 {
+    { const char *rl = getenv("RECOMPLAUNCHER_DATA");                 /* started by RecompLauncher: its {data} is the data folder; a GOLGO13_DATA set by the player wins */
+      if (rl && *rl && !getenv("GOLGO13_DATA")) {
+#ifdef _WIN32
+          _putenv_s("GOLGO13_DATA", rl);
+#else
+          setenv("GOLGO13_DATA", rl, 1);
+#endif
+      } }
     int want_wiimote = getenv("GOLGO13_WIIMOTE") != NULL; const char *game_opt = NULL, *menu_shots_dir = NULL, *dump_regions_dir = NULL;
     const char *lang = getenv("GOLGO13_LANG"), *tr_dir = NULL, *replay_path = NULL; const char *dump_aux = NULL, *card_art_path = NULL; const char *roms = NULL, *dump = NULL, *dump_vram = NULL, *import_src = NULL; long frames = 0; int trace = 0, headless = 0, noh8 = 0, noaudio = 0; const char *wav_path = NULL; long autoquit = 0, nframes = 0; const char *shot_p = NULL; uint64_t shot_f = 0, log_f = 0;
     for (int i = 1; i < argc; i++) {
@@ -417,7 +425,8 @@ int main(int argc, char **argv)
           snprintf(shown, sizeof shown, "%s", roms_coll ? roms_coll : have_cwd ? "roms" : d1); if (!roms_coll && !have_cwd) fs_mkdir_p(d1);
           char full[1300]; fs_abs_path(shown, full, sizeof full); menu_set_roms_dir(full); }
         { char self[1300]; fs_abs_path(argv[0], self, sizeof self); menu_set_exe_path(self); }
-        menu_init(exedir, plat_pref_dir()); menu_apply_options(); menu_set_ui_lang(lang && *lang ? lang : g_opt_lang); if (g_opt[OPT_WIIMOTE]) want_wiimote = 1;
+        { const char *ov = getenv("GOLGO13_DATA"); char pd[1100]; snprintf(pd, sizeof pd, "%s%s", ov ? ov : plat_pref_dir(), ov ? "/" : ""); menu_init(exedir, pd); }
+        menu_apply_options(); menu_set_ui_lang(lang && *lang ? lang : g_opt_lang); if (g_opt[OPT_WIIMOTE]) want_wiimote = 1;
     }
     if (window && want_wiimote) plat_wiimote_enable();
     char userroms[1200];

@@ -144,6 +144,7 @@ jobs:
       - name: "Zip the bundles"
         run: |
           chmod +x golgo13-linux-x64/build-linux/golgo13 || true
+          chmod +x golgo13-linux-x64/tools/prepare.py      # RecompLauncher starts it (artifacts lose the executable bit)
           (cd golgo13-windows-x64 && zip -qr ../golgo13-${GOLGO13_VERSION}-windows-x64.zip .)
           tar -czf golgo13-${GOLGO13_VERSION}-linux-x64.tar.gz -C golgo13-linux-x64 .
       - name: "Create the release"
