@@ -600,7 +600,7 @@ void machine_set_input(int gun_x, int gun_y, int trigger, int sensor, int enter,
 {
     uint32_t p1 = (start ? 0x80u : 0) | (service ? 0x40u : 0) | (up ? 0x20u : 0) | (down ? 0x10u : 0) | (enter ? 0x02u : 0) | (trigger ? 0x01u : 0) | (sensor ? 0x800u : 0);
     uint32_t p2 = 0, sys = test ? 0x80u : 0; int c1 = coin != 0, c2 = 0;
-    if (G.sys10) { sys10_set_inputs(trigger, sensor, enter, up, down, start, coin); sys10_set_gun(gun_x, gun_y); return; }
+    if (G.sys10) { sys10_set_inputs(trigger, sensor, enter, up, down, start, coin, service, test); sys10_set_gun(gun_x, gun_y); return; }
     #define SW(p) ((bitn(p,7)<<7)|(bitn(p,15)<<6)|(bitn(p,0)<<5)|(bitn(p,1)<<4)|(bitn(p,5)<<3)|(bitn(p,4)<<2)|(bitn(p,3)<<1)|bitn(p,2))
     HM.in[0] = (uint8_t)~SW(p2); HM.in[1] = (uint8_t)~SW(p1);
     HM.in[2] = (uint8_t)~((bitn(p1,6)<<7)|(bitn(sys,7)<<6)|(c1<<5)|(c2<<4)|(bitn(p1,11)<<3)|(bitn(p2,11)<<2)|(bitn(p1,10)<<1)|bitn(p2,10));

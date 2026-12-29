@@ -88,7 +88,7 @@ static int rom_screen(const char *datadir)
 
 
 /* ---- language choice: Original / any translation found; remembered in settings.ini (data folder) ---- */
-static char g_gameid[40]; static char g_dirs[4][1200]; static const char *g_dirp[4]; static int g_nd;
+static char g_gameid[40]; static char g_dirs[5][1200]; static const char *g_dirp[5]; static int g_nd;
 static char g_settings[1200], g_lang[32]; static long script_tick;
 static void merge_script(plat_input_t *in, long tick)       /* scripted presses (tests) are OR-ed into the real input */
 {
@@ -104,6 +104,7 @@ static void lang_dirs_init(const char *argv0, const char *tr_dir)
     snprintf(g_dirs[g_nd++], 1200, "translations");
     if (exedir[0]) snprintf(g_dirs[g_nd++], 1200, "%s", exedir);
     { const char *ov = getenv("GOLGO13_DATA"); snprintf(g_dirs[g_nd++], 1200, "%s%stranslations", ov ? ov : plat_pref_dir(), ov ? "/" : ""); }
+    if (exedir[0]) { size_t k = strlen(exedir) - strlen("translations"); snprintf(g_dirs[g_nd++], 1200, "%.*s../translations", (int)k, exedir); }   /* program in build/, translations/ at the project root */
     if (g_gameid[0] && strcmp(g_gameid, "golgo13"))         /* other games keep their translations in a sub-folder named after the game id */
         for (int i = 0; i < g_nd; i++) { size_t k = strlen(g_dirs[i]); snprintf(g_dirs[i] + k, sizeof g_dirs[i] - k, "/%s", g_gameid); }
     for (int i = 0; i < g_nd; i++) g_dirp[i] = g_dirs[i];
@@ -496,6 +497,7 @@ int main(int argc, char **argv)
         if (!g_play_n && g_opt[OPT_RECORD]) rec_open(sess_dir, g_lang);
         for (;;) {
             script_tick++; plat_poll(&in); merge_script(&in, script_tick); if (in.quit || (autoquit && script_tick >= autoquit)) break;
+            { plat_ev_t de; while (plat_ui_event(&de)) {} }   /* menu events queued during play (the "Back" of Esc, a right click) must not reach the menu that opens now */
             if (in.pause && menu_available()) {
                 menu_ctx_fill(); g_mctx.in_game = 1; g_lang_changed = 0; int r = menu_pause(&g_mctx, buf, w, h);
                 options_flush(1);
