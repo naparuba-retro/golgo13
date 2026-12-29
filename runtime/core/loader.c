@@ -105,6 +105,17 @@ int game_find_roms(int i, const char *userroms, char *path, size_t n)
     return 0;
 }
 
+/* 1 when dir is a folder OF sets (<id>.zip or <id>/ inside, what a launcher passes as --roms), not the files of one set. */
+int rom_is_collection(const char *dir)
+{
+    char c[1100];
+    for (int i = 0; i < NT(GAMES); i++) {
+        snprintf(c, sizeof c, "%s/%s.zip", dir, GAMES[i].info.id); if (file_exists(c)) return 1;
+        snprintf(c, sizeof c, "%s/%s/%s", dir, GAMES[i].info.id, GAMES[i].probe); if (file_exists(c)) return 1;
+    }
+    return 0;
+}
+
 static uint32_t crc_table[256];
 static void crc_init(void)
 {

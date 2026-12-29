@@ -67,6 +67,7 @@ const game_info_t *game_info(int i);
 int  game_index(const char *id);                                          /* -1 if unknown */
 int  rom_select_game(int i);                                              /* choose which ROM table rom_load / rom_import use (default: golgo13) */
 void rom_add_search_dir(const char *dir);                                 /* extra folder searched for <id>/ or <id>.zip (besides ./roms and the data folder) */
+int  rom_is_collection(const char *dir);                                  /* dir holds sets (<id>.zip / <id>/), not one set's files */
 int  game_find_roms(int i, const char *userroms, char *path, size_t n);   /* 0 none, 1 folder (path), 2 zip (path) */
 int  rom_load(const char *dir, char *err, size_t errsz);   /* 0 = ok */
 void rom_unload(void);
