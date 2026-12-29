@@ -89,7 +89,7 @@ static void nand_addr_update(void)
 static uint16_t *mcu_ram; static uint32_t mcu_bank; static int mcu_started, win_log;
 static uint8_t blocktab[0x100000];                 /* 0x1f500000: block redirection table, filled by the BIOS */
 static uint32_t int_reg; static int exio_bit = 7, exio_byte;
-static uint32_t in1_val = 0xf7ffffffu;             /* idle: active-low bits 1, scope sensor (bit 27, active high) 0 */
+static uint32_t in1_val = 0xffffffffu;             /* idle: active-low bits 1, scope sensor (bit 27) 1 = not looking into the scope */
 static uint32_t sys_val = 0xffffu;
 /* I2C bit-banged EEPROM line (MAME namcos10_state::i2c_update): the device acknowledges every byte */
 static uint32_t i2c_host_clock = 1, i2c_host_data = 1, i2c_dev_data = 1, i2c_prev_clock = 1, i2c_prev_data = 1; static int i2c_mode, i2c_bit; static uint32_t i2c_byte;
@@ -117,11 +117,12 @@ void sys10_set_gun(int gun_x, int gun_y)
     int x10 = gun_x * 1023 / 511, y10 = 1023 - gun_y * 1023 / 511;
     gun_ch[0] = adc_word(y10); gun_ch[1] = adc_word(x10);
 }
-void sys10_set_inputs(int trigger, int sensor, int enter, int up, int down, int start, int coin)
+void sys10_set_inputs(int trigger, int sensor, int enter, int up, int down, int start, int coin, int service, int test)
 {
-    uint32_t v = 0xf7ffffffu;
+    uint32_t v = 0xffffffffu;
     if (trigger) v &= ~0x20u; if (enter) v &= ~0x10u; if (up) v &= ~0x08u; if (down) v &= ~0x04u; if (start) v &= ~0x80u; if (coin) v &= ~0x20000000u;
-    if (sensor) v |= 0x08000000u;
+    if (test) v &= ~0x40000000u; if (service) v &= ~0x80000000u;
+    if (sensor) v &= ~0x08000000u;
     in1_val = v;
 }
 

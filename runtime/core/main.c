@@ -29,7 +29,7 @@ static void wav_write(const char *path)
 }
 
 typedef struct { long at, dur; const char *name; } press_t;
-static long seq_start, seq_step = 1, seq_n; static const char *seq_prefix = "shot";
+static int fc_replay; static long seq_start, seq_step = 1, seq_n; static const char *seq_prefix = "shot";
 static long shot_at[1024]; static int n_shot_at; static const char *shot_at_prefix = "shot";
 static long ram_at[256]; static int n_ram_at; static const char *ram_prefix = "ram";
 typedef struct { long f0, f1; uint32_t addr; int val; } poke_t; static poke_t pokes[32]; static int npoke;
@@ -88,7 +88,7 @@ static int rom_screen(const char *datadir)
 
 
 /* ---- language choice: Original / any translation found; remembered in settings.ini (data folder) ---- */
-static char g_gameid[40]; static char g_dirs[4][1200]; static const char *g_dirp[4]; static int g_nd;
+static char g_gameid[40]; static char g_dirs[5][1200]; static const char *g_dirp[5]; static int g_nd;
 static char g_settings[1200], g_lang[32]; static long script_tick;
 static void merge_script(plat_input_t *in, long tick)       /* scripted presses (tests) are OR-ed into the real input */
 {
@@ -104,6 +104,7 @@ static void lang_dirs_init(const char *argv0, const char *tr_dir)
     snprintf(g_dirs[g_nd++], 1200, "translations");
     if (exedir[0]) snprintf(g_dirs[g_nd++], 1200, "%s", exedir);
     { const char *ov = getenv("GOLGO13_DATA"); snprintf(g_dirs[g_nd++], 1200, "%s%stranslations", ov ? ov : plat_pref_dir(), ov ? "/" : ""); }
+    if (exedir[0]) { size_t k = strlen(exedir) - strlen("translations"); snprintf(g_dirs[g_nd++], 1200, "%.*s../translations", (int)k, exedir); }   /* program in build/, translations/ at the project root */
     if (g_gameid[0] && strcmp(g_gameid, "golgo13"))         /* other games keep their translations in a sub-folder named after the game id */
         for (int i = 0; i < g_nd; i++) { size_t k = strlen(g_dirs[i]); snprintf(g_dirs[i] + k, sizeof g_dirs[i] - k, "/%s", g_gameid); }
     for (int i = 0; i < g_nd; i++) g_dirp[i] = g_dirs[i];
@@ -388,6 +389,7 @@ int main(int argc, char **argv)
         }
         else if (!strcmp(argv[i], "--aim") && i + 1 < argc) { char *a = argv[++i]; aim_x = atoi(a); char *c = strchr(a, ','); if (c) aim_y = atoi(c + 1); }
         else if (!strcmp(argv[i], "--wav") && i + 1 < argc) wav_path = argv[++i];
+        else if (!strcmp(argv[i], "--freecredit")) fc_replay = 1;      /* headless replay of a session recorded with free credits (poked into RAM, not recorded) */
         else if (!strcmp(argv[i], "--nodraw")) gpu_nodraw = 1;
         else if (!strcmp(argv[i], "--noh8")) noh8 = 1;
         else if (!strcmp(argv[i], "--noaudio")) noaudio = 1;
@@ -400,6 +402,8 @@ int main(int argc, char **argv)
         else if (!strcmp(argv[i], "--watch") && i + 1 < argc) machine_watch((uint32_t)strtoul(argv[++i], NULL, 16));
         else { fprintf(stderr, "usage: %s --roms DIR [--frames N] [--dump-ram FILE]\n", argv[0]); return 2; }
     }
+    const char *roms_coll = NULL;                                     /* --roms <folder of zips>: search it, keep the menu (RecompLauncher passes {install}/roms) */
+    if (roms && rom_is_collection(roms)) { roms_coll = roms; rom_add_search_dir(roms); roms = NULL; }
     machine_init();
     if (menu_shots_dir) {                                            /* tooling: one picture per menu page, no window */
         lang_dirs_init(argc > 0 ? argv[0] : NULL, tr_dir); opts_init_once(); strcpy(g_opt_lang, lang && *lang ? lang : g_opt_lang);
@@ -418,7 +422,7 @@ int main(int argc, char **argv)
           rom_add_search_dir(d1); rom_add_search_dir(d2);
           char shown[1200];
           int have_cwd = 0; { char probe[1200]; snprintf(probe, sizeof probe, "roms"); have_cwd = fs_dir_exists(probe); }
-          snprintf(shown, sizeof shown, "%s", have_cwd ? "roms" : d1); if (!have_cwd) fs_mkdir_p(d1);
+          snprintf(shown, sizeof shown, "%s", roms_coll ? roms_coll : have_cwd ? "roms" : d1); if (!roms_coll && !have_cwd) fs_mkdir_p(d1);
           char full[1300]; fs_abs_path(shown, full, sizeof full); menu_set_roms_dir(full); }
         { char self[1300]; fs_abs_path(argv[0], self, sizeof self); menu_set_exe_path(self); }
         { const char *ov = getenv("GOLGO13_DATA"); char pd[1100]; snprintf(pd, sizeof pd, "%s%s", ov ? ov : plat_pref_dir(), ov ? "/" : ""); menu_init(exedir, pd); }
@@ -502,6 +506,7 @@ int main(int argc, char **argv)
         if (!g_play_n && g_opt[OPT_RECORD]) rec_open(sess_dir, g_lang);
         for (;;) {
             script_tick++; plat_poll(&in); merge_script(&in, script_tick); if (in.quit || (autoquit && script_tick >= autoquit)) break;
+            { plat_ev_t de; while (plat_ui_event(&de)) {} }   /* menu events queued during play (the "Back" of Esc, a right click) must not reach the menu that opens now */
             if (in.pause && menu_available()) {
                 menu_ctx_fill(); g_mctx.in_game = 1; g_lang_changed = 0; int r = menu_pause(&g_mctx, buf, w, h);
                 options_flush(1);
@@ -573,6 +578,8 @@ int main(int argc, char **argv)
             if (g_bot.on && f < g_bot.takeover) bot_record(&g_bot, &in);
             else if (g_bot.on) { static uint8_t bbuf[1024 * 512 * 4]; int bw = 0, bh = 0; gpu_get_display(bbuf, &bw, &bh); g_bot_ring = bot_ring(bbuf, bw, bh, &g_bot_rx, &g_bot_ry); bot_step(&g_bot, &in, f, bot_story_select(&g_bot, bbuf, bw, bh)); }
             for (int k = 0; k < npoke; k++) if (f >= pokes[k].f0 && f <= pokes[k].f1) machine_poke8(pokes[k].addr, (uint8_t)pokes[k].val);
+            if (fc_replay) { static const struct { const char *id; uint32_t a[2]; int n; int boot; } FR[] = { { "golgo13", { 0x803b9344u }, 1, 2600 }, { "g13knd", { 0x803bc22cu }, 1, 2650 }, { "g13jnr", { 0x800c5c8eu, 0x800e6ad8u }, 2, 480 } };
+              for (unsigned k = 0; k < sizeof FR / sizeof *FR; k++) if (!strcmp(FR[k].id, g_gameid)) machine_set_free_credit(f >= FR[k].boot ? FR[k].a : NULL, f >= FR[k].boot ? FR[k].n : 0, 9); }
             f++;
             machine_set_input(in.gun_x, in.gun_y, in.trigger, in.sensor, in.enter, in.up, in.down, in.start, in.coin, in.service, in.test);
             machine_run_frames(1);
