@@ -28,14 +28,21 @@ from PIL import Image, ImageDraw, ImageFont
 SYSTEM_FONT_DIRS = ['C:/Windows/Fonts', '/usr/share/fonts', '/usr/local/share/fonts', os.path.expanduser('~/.fonts'), os.path.expanduser('~/.local/share/fonts'),
                     '/System/Library/Fonts', '/Library/Fonts']
 
+FALLBACK_FONTS = {   # Linux / Steam Deck have no Windows fonts: the closest free ones
+    'impact.ttf': ['Anton-Regular.ttf', 'DejaVuSansCondensed-Bold.ttf', 'LiberationSansNarrow-Bold.ttf', 'DejaVuSans-Bold.ttf', 'LiberationSans-Bold.ttf', 'NotoSans-Bold.ttf'],
+    'arialbd.ttf': ['LiberationSans-Bold.ttf', 'DejaVuSans-Bold.ttf', 'NotoSans-Bold.ttf'],
+    'arialbi.ttf': ['LiberationSans-BoldItalic.ttf', 'DejaVuSans-BoldOblique.ttf', 'NotoSans-BoldItalic.ttf', 'DejaVuSans-Bold.ttf'],
+}
+
 def find_font(name, lang_dir):
-    for cand in (os.path.join(lang_dir, name), name):
-        if os.path.isfile(cand): return cand
-    for root in SYSTEM_FONT_DIRS:
-        if not os.path.isdir(root): continue
-        for dp, _, files in os.walk(root):
-            for f in files:
-                if f.lower() == name.lower(): return os.path.join(dp, f)
+    for want in [name] + FALLBACK_FONTS.get(name.lower(), []):
+        for cand in (os.path.join(lang_dir, want), want):
+            if os.path.isfile(cand): return cand
+        for root in SYSTEM_FONT_DIRS:
+            if not os.path.isdir(root): continue
+            for dp, _, files in os.walk(root):
+                for f in files:
+                    if f.lower() == want.lower(): return os.path.join(dp, f)
     raise SystemExit('font not found: %s (put it in the language folder or install it)' % name)
 
 def parse_color(c):

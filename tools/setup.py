@@ -13,6 +13,7 @@ Steps (each one is skipped when already done, so it is safe to run again after a
   5. the translations (French): scene captures, then the translated pictures, built from your ROMs (--no-translations skips it: it is the slowest step).
 """
 import os, sys, subprocess, shutil, argparse, glob, time, json, zipfile
+from concurrent.futures import ThreadPoolExecutor, as_completed
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
 
@@ -75,9 +76,12 @@ def capture_scenes(gid):
     scenes = json.load(open(os.path.join(ROOT, tdir, 'scenes.json'), encoding='utf-8'))
     todo = [n for n in scenes if not os.path.exists(os.path.join(ROOT, tdir, 'captures', n + '.cap'))]
     print('%s: %d scene captures to record (%d already there)' % (gid, len(todo), len(scenes) - len(todo)))
-    for i, n in enumerate(todo, 1):
-        print('  [%d/%d] %s' % (i, len(todo), n), flush=True)
-        run([PY, 'tools/translation/capture_scene.py', n, '--exe', EXE, '--rom', rom, '--game', gid, '--translations', tdir])
+    cmds = {n: [PY, 'tools/translation/capture_scene.py', n, '--exe', EXE, '--rom', rom, '--game', gid, '--translations', tdir] for n in todo}
+    with ThreadPoolExecutor(max(1, (os.cpu_count() or 2) // 2)) as pool:      # each scene replays the game from boot: run them side by side, on half of the cores
+        jobs = {pool.submit(run, cmds[n]): n for n in sorted(todo, key=lambda n: -scenes[n]["frame"])}     # longest first
+        for i, job in enumerate(as_completed(jobs), 1):
+            job.result()
+            print('  [%d/%d] %s' % (i, len(todo), jobs[job]), flush=True)
 
 def translate(gid):
     tdir = tdir_of(gid)
@@ -87,7 +91,7 @@ def translate(gid):
     if gid == 'g13jnr':
         run([PY, 'tools/jnr/packs.py', EXE]); bank = 'work/g13jnr/bank.bin'
         for other in ('golgo13', 'g13knd'):                        # System 12 captures are reused (renamed) by the port step below
-            if rom_present(other): capture_scenes(other)
+            if rom_present(other) and glob.glob(os.path.join(ROOT, GAMES[other][2], '*.c')): capture_scenes(other)     # (only a game the program holds can be recorded)
     else: rom = rom_folder(gid)
     capture_scenes(gid)
     if gid == 'g13jnr': run([PY, 'tools/translation/port_multi.py', '--to', 'translations/g13jnr', 'golgo13=translations', 'knd=translations/g13knd'])
@@ -98,24 +102,25 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('--games', default=','.join(GAMES)); ap.add_argument('--no-build', action='store_true'); ap.add_argument('--no-translations', action='store_true'); a = ap.parse_args()
     wanted = [g for g in a.games.split(',') if g in GAMES]; t0 = time.time()
+    n = 4 if a.no_translations else 5                                     # number of steps shown
     os.makedirs(os.path.join(ROOT, 'roms'), exist_ok=True)
     found = [g for g in wanted if rom_present(g)]
     if not found:
         print('No ROM found. Put your ROM sets (golgo13.zip, g13knd.zip, g13jnr.zip) in:\n  %s\nthen run this script again.' % os.path.join(ROOT, 'roms')); return 1
     print('ROM sets found:', ', '.join(found), '| missing:', ', '.join(g for g in wanted if g not in found) or 'none')
 
-    say('1/4 Third-party files and menu fonts')
+    say('1/%d Third-party files and menu fonts' % n)
     run([PY, 'tools/setup_deps.py'])
     if WIN and not os.path.isdir(os.path.join(ROOT, 'third_party', 'SDL3')): run([PY, 'tools/setup_sdl3.py'])
     if subprocess.run([PY, 'tools/ui/bake_font.py'], cwd=ROOT).returncode: print('(menu fonts could not be baked: the plain text menu will be used)')
 
-    say('2/4 Program without game code (also reads your ROMs)')
+    say('2/%d Program without game code (also reads your ROMs)' % n)
     if not os.path.exists(EXE): build('menu only')
 
     for gid in found:
         h8, regions, gen = GAMES[gid]; gen_h8 = gen.replace('generated', 'generated_h8', 1)
         has_mips = bool(glob.glob(os.path.join(ROOT, gen, '*.c'))); has_h8 = (not h8) or bool(glob.glob(os.path.join(ROOT, gen_h8, '*.c')))
-        say('3/4 %s: ROM regions, code analysis, C generation (a few minutes)' % gid)
+        say('3/%d %s: ROM regions, code analysis, C generation (a few minutes)' % (n, gid))
         if has_mips and has_h8:
             print('generated code already present (%s/): skipped. Delete that folder to regenerate.' % gen); continue
         env = {'GOLGO_GAME': gid}
@@ -126,7 +131,7 @@ def main():
         if not has_h8: run([PY, 'tools/recomp_h8/flow.py'], env); run([PY, 'tools/recomp_h8/gen.py'], env)
 
     if a.no_build: print('\nPrepared. Build with: ' + ('python tools/build/build.py' if WIN else 'cmake --build build-linux')); return 0
-    say('4/4 Final build with your games')
+    say('4/%d Final build with your games' % n)
     build('with game code')
     CARD_FRAME = {'golgo13': 3000, 'g13knd': 3150, 'g13jnr': 4100}      # title screens
     for gid in found:                                                    # menu card pictures: the game's own title screen (manga cards from make_art.py take precedence)
@@ -135,8 +140,10 @@ def main():
             os.makedirs(os.path.dirname(card), exist_ok=True)
             subprocess.run([EXE, '--game', gid, '--headless', '--noaudio', '--lang', 'original', '--frames', str(CARD_FRAME[gid]), '--card-art', card], cwd=ROOT)
     if not a.no_translations:
-        say('5/5 Translations (recording the scenes is slow the first time)')
-        for gid in [g for g in ('golgo13', 'g13knd', 'g13jnr') if g in found]: translate(gid)
+        say('5/5 Translations (recording the scenes takes a few minutes the first time)')
+        for gid in [g for g in ('golgo13', 'g13knd', 'g13jnr') if g in found]:
+            try: translate(gid)
+            except SystemExit as e: print('%s: the translation could not be built, the game stays in Japanese (%s)' % (gid, e), flush=True)   # never costs the player the game
     print('\nDone in %.0f s. Run: %s' % (time.time() - t0, os.path.relpath(EXE, ROOT)))
     return 0
 

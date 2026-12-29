@@ -566,7 +566,7 @@ static int build_screen(const char *gid)
 #endif
                 { snprintf(old, sizeof old, "%s.old", out); remove(old); if (rename(out, old) == 0) renamed = 1; }   /* the running program cannot be overwritten on Windows, but it can be renamed */
                 const char *av[10]; int na = 0; av[na++] = py[0]; if (py[1][0]) av[na++] = py[1];
-                av[na++] = "tools/setup.py"; av[na++] = "--games"; av[na++] = gid; av[na++] = "--no-translations"; av[na] = NULL;
+                av[na++] = "tools/setup.py"; av[na++] = "--games"; av[na++] = gid; av[na] = NULL;
                 const char *tst = getenv("GOLGO13_BUILDTEST");                  /* tooling: run a fake slow build to check the screen */
                 const char *fav[3] = { py[0], "-c", "import time;[(print('=== %d/4 step' % i, flush=True), [(print('  working', flush=True), time.sleep(0.7)) for _ in range(4)]) for i in range(1, 5)]" };
                 if (tst) { av[0] = fav[0]; av[1] = fav[1]; av[2] = fav[2]; av[3] = NULL; }

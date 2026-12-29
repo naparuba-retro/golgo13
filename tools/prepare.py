@@ -21,9 +21,11 @@ GAMES = {   # id -> what setup.py makes from its ROMs (the ROM regions first)
     'g13jnr': ('work/g13jnr', 'generated_g13jnr'),
 }
 RECOMPILER = ('tools/recomp_mips', 'tools/recomp_h8', 'tools/jnr', 'tools/gamecfg.py')                             # a change here: generate the game code again
+TEXTS = ('tools/translation',)                                                                                      # with the translation texts: build the translation again
 PROGRAM = ('runtime', 'CMakeLists.txt', 'tools/build', 'tools/appimage', 'tools/setup_sdl3.py')                    # a change here: compile everything again
 STEPS = {1: (0.05, 'Getting the build ready'), 2: (0.08, 'Preparing the program'), 3: (0.12, 'Turning your ROMs into game code (a few minutes)'),
-         4: (0.5, 'Compiling the game (the longest step, several minutes)')}
+         4: (0.5, 'Compiling the game (the longest step, several minutes)'),
+         5: (0.75, 'Building the translation (a few minutes)')}
 AGAIN = 'Then press Set Up again.'
 
 def path(p): return os.path.join(ROOT, p)
@@ -37,6 +39,9 @@ def digest(names, extra=''):
         found = [path(n)] if os.path.isfile(path(n)) else sorted(f for f in glob.glob(path(n) + '/**', recursive=True) if os.path.isfile(f) and '__pycache__' not in f)
         for f in found: h.update(os.path.relpath(f, ROOT).replace(os.sep, '/').encode('utf-8', 'surrogateescape')); h.update(open(f, 'rb').read())
     return h.hexdigest()
+
+def texts():
+    return digest(TEXTS + tuple(sorted(os.path.relpath(f, ROOT) for f in glob.glob(path('translations') + '/**/*.json', recursive=True))))
 
 def load():
     try: return json.load(open(path(STATE), encoding='utf-8'))
@@ -73,13 +78,14 @@ def setup(gids, on_step):
     """Runs tools/setup.py for these games, passing on what it prints. Returns its exit code."""
     env = dict(os.environ, PYTHONIOENCODING='utf-8', PYTHONUNBUFFERED='1', PIP_NO_CACHE_DIR='1', VSCMD_SKIP_SENDTELEMETRY='1',      # nothing is written outside the game's folder
                SDL_VIDEO_DRIVER='dummy')                                                                                            # and no window
-    p = subprocess.Popen([sys.executable, 'tools/setup.py', '--games', ','.join(gids), '--no-translations'], cwd=ROOT, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    p = subprocess.Popen([sys.executable, 'tools/setup.py', '--games', ','.join(gids)], cwd=ROOT, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     step = 0
     for raw in p.stdout:
         line = raw.decode('utf-8', 'replace').rstrip()
-        head = re.match(r'=== (\d)/\d ', line); ninja = re.match(r'\[(\d+)/(\d+)\] ', line)
+        head = re.match(r'=== (\d)/\d ', line); ninja = re.match(r'\[(\d+)/(\d+)\] ', line); scene = re.match(r'  \[(\d+)/(\d+)\] ', line)
         if head and int(head[1]) in STEPS: step = int(head[1]); on_step(step); progress(*STEPS[step])
-        elif ninja and step == 4: progress(0.5 + 0.45 * int(ninja[1]) / int(ninja[2]), STEPS[4][1])
+        elif ninja and step == 4: progress(0.5 + 0.25 * int(ninja[1]) / int(ninja[2]), STEPS[4][1])
+        elif scene and step == 5: progress(0.75 + 0.23 * int(scene[1]) / int(scene[2]), STEPS[5][1])
         elif line: print(line, flush=True)
     return p.wait()
 
@@ -97,6 +103,7 @@ def main():
     generated = st.setdefault('generated', {})                                                      # id -> the recompiler that made its code
     built = st.get('built', {})
     if (os.path.exists(done_file()) and os.path.exists(path(EXE)) and built.get('program') == program and built.get('exe') == digest([EXE])
+            and built.get('texts') == texts()
             and all(built['games'].get(g) == recompiler for g in gids)): progress(1, 'Already built'); return 0
 
     lines = missing_tools()
@@ -137,7 +144,7 @@ def main():
         else: print('The build stopped at this step: %s.\nPress Set Up again. If it stops there again, send the full log to https://github.com/naparuba-retro/golgo13/issues' % STEPS[reached[0]][1])
         sys.stdout.flush(); return 1
 
-    st.pop('unfinished', None); st['built'] = {'program': program, 'exe': digest([EXE]), 'games': dict(generated)}; save(st)
+    st.pop('unfinished', None); st['built'] = {'program': program, 'exe': digest([EXE]), 'texts': texts(), 'games': dict(generated)}; save(st)
     os.makedirs(os.path.dirname(done_file()), exist_ok=True)
     with open(done_file(), 'w', encoding='utf-8') as f: f.write('Built by tools/prepare.py: %s\n' % ', '.join(sorted(generated)))
     progress(1, 'Ready to play'); return 0

@@ -8,7 +8,7 @@ REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
 spec = importlib.util.spec_from_file_location('prepare', os.path.join(REPO, 'tools', 'prepare.py')); P = importlib.util.module_from_spec(spec); spec.loader.exec_module(P)
 STAND_IN = r'''
 import os, sys
-exe, gids = %r, sys.argv[sys.argv.index('--games') + 1].split(','); assert '--no-translations' in sys.argv
+exe, gids = %r, sys.argv[sys.argv.index('--games') + 1].split(','); assert '--no-translations' not in sys.argv
 open('ran.txt', 'a').write(','.join(gids) + '\n')
 print('=== 1/4 files'); print('=== 2/4 program'); print('=== 3/4 code', flush=True)
 for g in gids:
@@ -41,7 +41,7 @@ try:
     write('tools/setup.py', STAND_IN); write('tools/recomp_mips/gen_all.py', '1'); write('runtime/main.c', '1'); write(P.EXE, 'menu only')
     code, out, ran = prepare('golgo13')
     check('first build', code == 0 and ran == 'golgo13' and has(READY) and out.rstrip().endswith('progress 1.00 Ready to play'))
-    check('every progress line is "progress <0-1> <text>"', all(0 <= float(l.split(' ', 2)[1]) <= 1 and l.split(' ', 2)[2] for l in out.splitlines() if l.startswith('progress')) and 'progress 0.72' in out)
+    check('every progress line is "progress <0-1> <text>"', all(0 <= float(l.split(' ', 2)[1]) <= 1 and l.split(' ', 2)[2] for l in out.splitlines() if l.startswith('progress')) and 'progress 0.62' in out)
     code, out, ran = prepare('golgo13'); check('already built', (code, out, ran) == (0, 'progress 1.00 Already built\n', ''))
     code, out, ran = prepare('g13knd'); check('second game: only that one is built', code == 0 and ran == 'g13knd' and has('generated') and has('generated_g13knd'))
     code, out, ran = prepare('golgo13'); check('the first game is still ready', code == 0 and not ran)
